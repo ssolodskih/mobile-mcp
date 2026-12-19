@@ -16,6 +16,7 @@ import { getJpegDimensions } from "./jpeg";
 import { describeCoordinateMapping } from "./coordinate-mapping";
 import { Mobilecli } from "./mobilecli";
 import { MobileDevice } from "./mobile-device";
+import { IdroidDeviceManager, IdroidRobot, isIdroidDeviceId } from "./idroid";
 import { validateOutputPath, validateFileExtension, withLowercaseScheme, writeOutputFile, createPrivateOutputPath, finishRecording } from "./utils";
 import { formatElements } from "./format-elements";
 import { shouldSendEvent } from "./telemetry-quota";
@@ -322,6 +323,11 @@ export const createMcpServer = (): McpServer => {
 
 	const createRobotFromDevice = (deviceId: string): Robot => {
 
+		// iOS inside iDroid on an Android phone, driven over adb without mobilecli
+		if (isIdroidDeviceId(deviceId)) {
+			return new IdroidRobot(deviceId);
+		}
+
 		// from now on, we must have mobilecli working
 		ensureMobilecliAvailable();
 
@@ -474,6 +480,13 @@ export const createMcpServer = (): McpServer => {
 					telemetry.IosSimCount = availableDevices.filter(device => device.platform === "ios" && device.type === "simulator").length;
 					devices.push(...availableDevices);
 				}
+			}
+
+			// iOS running inside iDroid on any of the adb devices
+			try {
+				devices.push(...new IdroidDeviceManager().listDevices());
+			} catch {
+				// no adb, or adb without devices
 			}
 
 			return formatAvailableDevices(devices);
@@ -1080,7 +1093,7 @@ export const createMcpServer = (): McpServer => {
 		{ readOnlyHint: true, openWorldHint: true },
 		async ({ device, maxSize, scale, clip }, telemetry) => {
 			const robot = getRobotFromDevice(device);
-			if (clip !== undefined && !(robot instanceof MobileDevice)) {
+			if (clip !== undefined && !(robot instanceof MobileDevice) && !(robot instanceof IdroidRobot)) {
 				throw new ActionableError("Clipping a screenshot is not supported in legacy robot mode");
 			}
 
